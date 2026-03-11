@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Secure Private QR Manager</title>
+    <script src="https://cdn.jsdelivr.net/npm/davidshimjs-qrcodejs@0.0.2/qrcode.min.js"></script>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <style>
+        body { font-family: sans-serif; background: #f0f2f5; padding: 20px; text-align: center; }
+        .app-container { max-width: 400px; margin: auto; background: white; padding: 20px; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        input { width: 85%; padding: 12px; margin: 10px 0; border: 1px solid #ccc; border-radius: 8px; font-size: 16px; }
+        button { width: 90%; padding: 12px; margin: 5px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; }
+        .btn-gen { background: #007bff; color: white; }
+        .btn-down { background: #ff9800; color: white; display: none; }
+        .btn-scan { background: #28a745; color: white; margin-top: 20px; }
+        .btn-settings { background: #6c757d; color: white; font-size: 12px; width: auto; padding: 5px 10px; margin-top: 20px; }
+        #login-screen { display: block; }
+        #main-app { display: none; }
+        #qrcode-output { margin: 20px auto; }
+        #reader { width: 100%; margin-top: 15px; border-radius: 10px; }
+        .result { display: none; margin-top: 15px; padding: 15px; background: #d4edda; border-radius: 10px; }
+    </style>
+</head>
+<body>
+
+    <div id="login-screen" class="app-container">
+        <h2>Private Access</h2>
+        <p>Enter your password</p>
+        <input type="password" id="pass-input" placeholder="Password">
+        <button class="btn-gen" onclick="checkLogin()">Login</button>
+    </div>
+
+    <div id="main-app" class="app-container">
+        <h3 id="welcome-msg">QR Manager</h3>
+        
+        <input type="text" id="item-code" placeholder="ENTER ITEM CODE">
+        <input type="number" id="price-input" placeholder="PRICE IN US$">
+        <button class="btn-gen" onclick="generateQR()">Generate QR Code</button>
+        
+        <div id="qrcode-output"></div>
+        <button id="down-btn" class="btn-down" onclick="downloadJPEG()">Download JPEG</button>
+
+        <hr>
+
+        <button class="btn-scan" onclick="startScanner()">Open My Scanner</button>
+        <div id="reader"></div>
+        <div id="result-box" class="result">
+            <div id="res-data"></div>
+        </div>
+
+        <button class="btn-settings" onclick="changePassword()">Change Password</button>
+        <canvas id="canvas" style="display:none;"></canvas>
+    </div>
+
+    <script>
+        const SECRET_KEY = "MY_LOCK_7788"; 
+        
+        // Initial setup for password
+        if(!localStorage.getItem("app_password")) {
+            localStorage.setItem("app_password", "0548");
+        }
+
+        function checkLogin() {
+            const entered = document.getElementById("pass-input").value;
+            const correct = localStorage.getItem("app_password");
+            if(entered === correct) {
+                document.getElementById("login-screen").style.display = "none";
+                document.getElementById("main-app").style.display = "block";
+            } else {
+                alert("Incorrect password!");
+            }
+        }
+
+        function changePassword() {
+            const oldPass = prompt("Enter old password:");
+            const currentPass = localStorage.getItem("app_password");
+
+            if(oldPass === currentPass) {
+                const newPass = prompt("Enter new password:");
+                if(newPass && newPass.length > 0) {
+                    localStorage.setItem("app_password", newPass);
+                    alert("Password changed successfully!");
+                }
+            } else {
+                alert("Old password was incorrect!");
+            }
+        }
+
+        // --- Standard QR Logic ---
+        function generateQR() {
+            const code = document.getElementById("item-code").value;
+            const price = document.getElementById("price-input").value;
+            const out = document.getElementById("qrcode-output");
+            if(!code || !price) return alert("Fill all fields");
+
+            out.innerHTML = "";
+            const secureData = btoa(SECRET_KEY + "|" + code + "|" + price);
+            new QRCode(out, { text: secureData, width: 200, height: 200 });
+            document.getElementById("down-btn").style.display = "inline-block";
+        }
+
+        function downloadJPEG() {
+            const img = document.querySelector("#qrcode-output img");
+            const canvas = document.getElementById("canvas");
+            const ctx = canvas.getContext("2d");
+            const code = document.getElementById("item-code").value;
+
+            canvas.width = 300; canvas.height = 350;
+            ctx.fillStyle = "white"; ctx.fillRect(0,0,300,350);
+            ctx.drawImage(img, 50, 30, 200, 200);
+            ctx.fillStyle = "black"; ctx.font = "bold 20px Arial"; ctx.textAlign = "center";
+            ctx.fillText(code, 150, 270);
+
+            const link = document.createElement("a");
+            link.download = `QR_${code}.jpg`;
+            link.href = canvas.toDataURL("image/jpeg");
+            link.click();
+        }
+
+        function startScanner() {
+            const html5QrCode = new Html5Qrcode("reader");
+            html5QrCode.start({ facingMode: "environment" }, { fps: 10, qrbox: 250 },
+                (decodedText) => {
+                    try {
+                        const decoded = atob(decodedText);
+                        const parts = decoded.split("|");
+                        if (parts[0] === SECRET_KEY) {
+                            document.getElementById("result-box").style.display = "block";
+                            document.getElementById("res-data").innerHTML = `<b>Item:</b> ${parts[1]}<br><b>Price:</b> US$ ${parts[2]}`;
+                            html5QrCode.stop();
+                        } else { alert("Unauthorized QR!"); }
+                    } catch(e) { alert("Invalid QR!"); }
+                }
+            );
+        }
+    </script>
+</body>
+</html>
